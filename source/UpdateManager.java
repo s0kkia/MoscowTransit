@@ -179,9 +179,9 @@ public final class UpdateManager {
             }
             DownloadManager dm = (DownloadManager) activity
                     .getSystemService(Context.DOWNLOAD_SERVICE);
-            String fileName = "MoscowTransit-" + VERSION_NAME + ".apk";
+            String fileName = "MoscowTransit-update.apk";
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-            request.setTitle("Москва Транспорт " + VERSION_NAME);
+            request.setTitle("Москва Транспорт");
             request.setDescription("Загрузка обновления...");
             request.setMimeType(APK_MIME);
             request.setNotificationVisibility(

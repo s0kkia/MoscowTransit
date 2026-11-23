@@ -810,7 +810,7 @@
     check-cast v0, Landroid/app/DownloadManager;
 
     .line 182
-    const-string v1, "MoscowTransit-3.7.apk"
+    const-string v1, "MoscowTransit-update.apk"
 
     .line 183
     new-instance v2, Landroid/app/DownloadManager$Request;
@@ -822,7 +822,7 @@
     invoke-direct {v2, v3}, Landroid/app/DownloadManager$Request;-><init>(Landroid/net/Uri;)V
 
     .line 184
-    const-string v3, "\u041c\u043e\u0441\u043a\u0432\u0430 \u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 3.7"
+    const-string v3, "\u041c\u043e\u0441\u043a\u0432\u0430 \u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442"
 
     invoke-virtual {v2, v3}, Landroid/app/DownloadManager$Request;->setTitle(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;
 

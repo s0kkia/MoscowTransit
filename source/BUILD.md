@@ -1,4 +1,4 @@
-# Сборка Москва Транспорт 3.7
+# Сборка Москва Транспорт 3.8
 
 Приложение — WebView-оболочка: интерфейс лежит в `apktool-project/assets`, нативная часть — в
 `apktool-project/smali` (включая `UpdateManager` для OTA-обновлений).
@@ -13,11 +13,11 @@
 
 ```bash
 cd apktool-project
-apktool b --use-aapt2 -o ../MoscowTransit-v3.7-unsigned.apk .
-zipalign -p -f 4 ../MoscowTransit-v3.7-unsigned.apk ../MoscowTransit-v3.7-aligned.apk
+apktool b --use-aapt2 -o ../MoscowTransit-v3.8-unsigned.apk .
+zipalign -p -f 4 ../MoscowTransit-v3.8-unsigned.apk ../MoscowTransit-v3.8-aligned.apk
 apksigner sign --ks /path/to/moscowtransit.keystore --ks-key-alias moscowtransit \
   --ks-pass pass:ПАРОЛЬ --key-pass pass:ПАРОЛЬ \
-  --out ../MoscowTransit-v3.7.apk ../MoscowTransit-v3.7-aligned.apk
+  --out ../MoscowTransit-v3.8.apk ../MoscowTransit-v3.8-aligned.apk
 ```
 
 ## Важно

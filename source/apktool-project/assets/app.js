@@ -1,5 +1,5 @@
-const APP_VERSION_NAME = '3.7';
-const APP_VERSION_CODE = 37;
+const APP_VERSION_NAME = '3.8';
+const APP_VERSION_CODE = 38;
 const UPDATE_MANIFEST = 'https://raw.githubusercontent.com/s0kkia/MoscowTransit/main/version.json';
 const UPDATE_PAGE = 'https://github.com/s0kkia/MoscowTransit';
 const STOPS_URL = 'data/stops.json';

@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <application android:icon="@drawable/ic_launcher" android:label="Москва Транспорт v3.7" android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
+    <application android:icon="@drawable/ic_launcher" android:label="Москва Транспорт v3.8" android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
         <activity android:configChanges="keyboardHidden|orientation|screenSize" android:exported="true" android:name=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

@@ -20,5 +20,5 @@ usesFramework:
   tag: null
 version: 2.7.0-dirty
 versionInfo:
-  versionCode: 37
-  versionName: 3.7
+  versionCode: 38
+  versionName: 3.8

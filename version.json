@@ -1,6 +1,6 @@
 {
-  "versionName": "3.8",
-  "versionCode": 38,
-  "url": "https://github.com/s0kkia/MoscowTransit/releases/download/v3.8/MoscowTransit-v3.8.apk",
-  "changelog": "Кнопка включения/выключения отображения транспорта перенесена в правый верхний угол."
+  "versionName": "3.9",
+  "versionCode": 39,
+  "url": "https://github.com/s0kkia/MoscowTransit/releases/download/v3.9/MoscowTransit-v3.9.apk",
+  "changelog": "Табло остановки: до 10 автобусов. Ускорен опрос транспорта. Справка — в отдельном окне. Внимание: 3.9 подписана новым ключом, при обновлении с 3.7/3.8 нужно один раз удалить приложение."
 }

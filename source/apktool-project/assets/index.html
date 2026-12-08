@@ -107,6 +107,20 @@
   #favBtn[hidden]{display:none}
   #toast{position:absolute;left:50%;bottom:26px;transform:translate(-50%,12px);z-index:1200;max-width:80vw;padding:10px 14px;border-radius:12px;background:rgba(15,23,42,.96);border:1px solid var(--line);color:var(--txt);font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #toast.show{opacity:1;transform:translate(-50%,0)}
+  .helpBtn{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(135deg,var(--card2),#223252);color:var(--txt);font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+  .helpBtn:active{transform:scale(.98)}
+  #helpOverlay{position:fixed;inset:0;z-index:1400;background:rgba(3,8,16,.72);display:flex;align-items:center;justify-content:center;padding:14px;backdrop-filter:blur(4px)}
+  #helpOverlay[hidden]{display:none}
+  #helpModal{width:100%;max-width:430px;max-height:88vh;background:linear-gradient(180deg,#101a2c,#0d1523);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 60px rgba(0,0,0,.65);display:flex;flex-direction:column;overflow:hidden}
+  .helpHead{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border-bottom:1px solid var(--line)}
+  .helpHead h2{font-size:17px;margin:0}
+  #helpClose{background:none;border:none;color:var(--mut);font-size:22px;cursor:pointer;line-height:1;padding:0 4px}
+  .helpBody{padding:16px;overflow-y:auto}
+  .helpList{margin:0 0 14px;padding:0 0 0 18px;font-size:12.5px;line-height:1.55;color:#c9d5e6}
+  .helpList li{margin-bottom:6px}
+  .helpList b{color:#fff}
+  .helpSub{font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);margin:0 0 8px;font-weight:600}
+  body.helpOpen .fbtn{display:none}
 </style>
 </head>
 <body>
@@ -126,12 +140,16 @@
 <div id="panel">
   <div class="head">
     <div>
-      <h1>Москва Транспорт<span class="ver">v3.8</span></h1>
+      <h1>Москва Транспорт<span class="ver">v3.9</span></h1>
       <div class="sub">Автор: Павлов Роман · транспорт онлайн</div>
     </div>
     <button id="closeBtn" aria-label="Закрыть">✕</button>
   </div>
   <div class="scroll">
+    <div class="sec">
+      <button class="helpBtn" id="helpBtn">❓ Справка и о программе</button>
+    </div>
+
     <div class="sec">
       <h2>Моё местоположение</h2>
       <button class="geoBtn" id="geoBtn">📍 Определить и показать рядом</button>
@@ -162,19 +180,37 @@
     <div class="foot" id="status">Загрузка…</div>
     <div class="foot">● GPS — прогноз по живой телеметрии. Метки 🚌/🚋 двигаются по маршруту. Данные: Московский транспорт.</div>
 
-    <div class="sec" id="about">
+  </div>
+</div>
+
+<div id="helpOverlay" hidden>
+  <div id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="helpHead">
+      <h2 id="helpTitle">Справка и о программе</h2>
+      <button id="helpClose" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="helpBody">
       <div class="aboutHead">
         <div class="aboutLogo">🚌</div>
         <div>
           <div class="aboutName">Москва Транспорт</div>
-          <div class="aboutVer">Версия 3.8 · Android</div>
+          <div class="aboutVer">Версия 3.9 · Android</div>
         </div>
       </div>
       <div class="aboutAuthor">Автор и разработчик: Павлов Роман</div>
       <p class="aboutTxt">Онлайн-карта остановок и городского транспорта Москвы. Показывает ближайшие остановки, живой прогноз прибытия автобусов, электробусов и трамваев по GPS-телеметрии, поиск остановок и движение транспорта на карте. Работает без рекламы и без платных API-ключей.</p>
+      <div class="helpSub">Как пользоваться</div>
+      <ul class="helpList">
+        <li><b>Остановка:</b> нажмите на точку на карте или найдите остановку поиском — откроется табло с ближайшими автобусами (до 10).</li>
+        <li><b>Транспорт:</b> кнопка 🚌 справа сверху включает и выключает метки автобусов, электробусов и трамваев.</li>
+        <li><b>Геолокация:</b> кнопка 📍 справа по центру показывает ваше положение и ближайшие остановки.</li>
+        <li><b>Избранное:</b> звезда ☆ в разделе «Остановка» закрепляет остановку в верхней панели.</li>
+        <li><b>Обновления:</b> кнопка ниже проверяет новую версию на GitHub и устанавливает её.</li>
+      </ul>
       <div class="shots">
         <img src="docs/screens/01-map.jpg" alt="Карта транспорта" loading="lazy">
         <img src="docs/screens/02-panel.jpg" alt="Меню и остановки" loading="lazy">
+        <img src="docs/screens/03-about.jpg" alt="Справка" loading="lazy">
       </div>
       <button class="updBtn" id="checkUpdateBtn">Проверить обновление</button>
       <div class="cright">© 2026 Павлов Роман<br>github.com/s0kkia/MoscowTransit</div>

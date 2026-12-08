@@ -1,5 +1,5 @@
-const APP_VERSION_NAME = '3.8';
-const APP_VERSION_CODE = 38;
+const APP_VERSION_NAME = '3.9';
+const APP_VERSION_CODE = 39;
 const UPDATE_MANIFEST = 'https://raw.githubusercontent.com/s0kkia/MoscowTransit/main/version.json';
 const UPDATE_PAGE = 'https://github.com/s0kkia/MoscowTransit';
 const STOPS_URL = 'data/stops.json';
@@ -7,6 +7,7 @@ const API = 'https://api.moscowapp.mos.ru/v8.2';
 const PROXY = 'https://api.allorigins.win/raw?url=';
 const LOCAL = 'http://127.0.0.1:8000';
 const SPEED = 6; // м/с, средняя скорость для анимации
+const MAX_ARRIVALS = 10; // максимум автобусов на табло остановки
 
 const map = L.map('map', { zoomControl: false }).setView([55.7558, 37.6173], 12);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
@@ -64,7 +65,7 @@ function toggleFav(id){
   let f = getFavs();
   if (f.indexOf(id) >= 0) f = f.filter(x => x !== id);
   else { f.unshift(id); f = f.slice(0, 20); }
-  localStorage.setItem('favStops', JSON.stringify(f));
+  try { localStorage.setItem('favStops', JSON.stringify(f)); } catch(e){}
   updateFavBtn();
   renderNearBar();
 }
@@ -126,13 +127,28 @@ $('closeBtn').addEventListener('click', closePanel);
 $('vehToggle').addEventListener('click', () => {
   vehiclesOn = !vehiclesOn;
   $('vehToggle').classList.toggle('on', vehiclesOn);
-  if (vehiclesOn) { refreshVehicles(); vehiclesTimer = setInterval(refreshVehicles, 15000); }
-  else { if (vehiclesTimer) clearInterval(vehiclesTimer); clearVehicles(); }
+  if (vehiclesOn) scheduleVehicles(0);
+  else { clearTimeout(vehiclesTimer); clearVehicles(); }
 });
 $('locBtn').addEventListener('click', locate);
 $('geoBtn').addEventListener('click', locate);
 $('favBtn').addEventListener('click', () => { if (selectedStopId) toggleFav(selectedStopId); });
 $('checkUpdateBtn').addEventListener('click', checkForUpdates);
+
+function openHelp(){
+  const o = $('helpOverlay'); if (!o) return;
+  o.hidden = false;
+  document.body.classList.add('helpOpen');
+}
+function closeHelp(){
+  const o = $('helpOverlay'); if (!o) return;
+  o.hidden = true;
+  document.body.classList.remove('helpOpen');
+}
+if ($('helpBtn')) $('helpBtn').addEventListener('click', openHelp);
+if ($('helpClose')) $('helpClose').addEventListener('click', closeHelp);
+if ($('helpOverlay')) $('helpOverlay').addEventListener('click', e => { if (e.target === $('helpOverlay')) closeHelp(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
 
 function checkForUpdates(){
   if (window.AndroidBridge && typeof window.AndroidBridge.checkUpdate === 'function'){
@@ -142,8 +158,7 @@ function checkForUpdates(){
     return;
   }
   toast('Проверяем обновления…');
-  fetch(UPDATE_MANIFEST, { cache: 'no-store' })
-    .then(r => r.json())
+  fetchJson(UPDATE_MANIFEST, 8000)
     .then(v => {
       const rc = parseInt(v.versionCode, 10) || 0;
       const rn = v.versionName || v.version || '';
@@ -165,8 +180,6 @@ function updateStatus(){
   if (c) c.textContent = vehiclesOn ? ('🚌 ' + activeVehicles.size) : '';
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function fmtDist(m){ return m < 1000 ? Math.round(m) + ' м' : (m/1000).toFixed(m < 10000 ? 1 : 0) + ' км'; }
-
 /* ---------- geometry ---------- */
 function haversine(a, b){
   const R = 6371000, dLat = (b[0]-a[0]) * Math.PI/180, dLon = (b[1]-a[1]) * Math.PI/180;
@@ -221,7 +234,7 @@ function initStops(){
   updateStatus();
   refreshMarkers();
   renderNearBar();
-  if (vehiclesOn){ setTimeout(refreshVehicles, 250); vehiclesTimer = setInterval(refreshVehicles, 15000); }
+  if (vehiclesOn) scheduleVehicles(250);
 }
 
 function stopMarker(s){
@@ -244,8 +257,17 @@ function refreshMarkers(){
   }
   updateStatus();
 }
-map.on('moveend zoomend', () => { refreshMarkers(); if (vehiclesOn) refreshVehicles(); });
-map.on('moveend', () => { if (!lastPos) renderNearBar(); });
+let moveTimer = null, nearBarTimer = null;
+map.on('moveend zoomend', () => {
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => {
+    refreshMarkers();
+    if (vehiclesOn) refreshVehicles();
+  }, 220);
+});
+map.on('moveend', () => {
+  if (!lastPos){ clearTimeout(nearBarTimer); nearBarTimer = setTimeout(renderNearBar, 350); }
+});
 
 function nearestStop(latlng){
   if (map.getZoom() < 13) return null;
@@ -266,8 +288,14 @@ map.on('click', (e) => {
 });
 
 /* ---------- api ---------- */
-function fetchJson(url){
-  return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+function fetchJson(url, timeout){
+  const ms = timeout || 8000;
+  const run = (signal) => fetch(url, signal ? { signal } : undefined)
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  if (typeof AbortController === 'undefined') return run(null);
+  const ac = new AbortController();
+  const to = setTimeout(() => ac.abort(), ms);
+  return run(ac.signal).finally(() => clearTimeout(to));
 }
 function apiPath(kind, id){ return '/api/' + kind + '/' + encodeURIComponent(id); }
 function bridgeCall(method, id){
@@ -310,44 +338,61 @@ window.onBridgeStop = function(cb, b64, err){
 };
 function getRoute(routeId){
   if (!routeCache.has(routeId)){
-    routeCache.set(routeId, fetchRoute(routeId).catch(() => null));
+    const p = fetchRoute(routeId).catch(() => { routeCache.delete(routeId); return null; });
+    routeCache.set(routeId, p);
   }
   return routeCache.get(routeId);
 }
 function getPathInfo(routeId, pathId){
   const key = routeId + '|' + pathId;
   if (!pathCache.has(key)){
-    pathCache.set(key, getRoute(routeId).then(r => {
+    const p = getRoute(routeId).then(r => {
       if (!r) return null;
       for (const dir of (r.directions || [])){
-        for (const p of (dir.routePaths || [])){
-          if (p.id === pathId){
-            const pts = decodePolyline(p.encodedPolyline || '');
+        for (const pp of (dir.routePaths || [])){
+          if (pp.id === pathId){
+            const pts = decodePolyline(pp.encodedPolyline || '');
             if (pts.length < 2) return null;
-            return { pts, cum: buildCum(pts), stops: p.stops || [] };
+            return { pts, cum: buildCum(pts), stops: pp.stops || [] };
           }
         }
       }
       return null;
-    }));
+    });
+    pathCache.set(key, p);
+    p.then(v => { if (!v) pathCache.delete(key); });
   }
   return pathCache.get(key);
 }
 
 /* ---------- stop board ---------- */
+function safeColor(c){
+  return /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? String(c) : '#94a3b8';
+}
 function renderBoard(data){
-  const routes = data.routePath || [];
-  const arrivals = [];
-  for (const rp of routes) for (const f of (rp.externalForecast || [])) arrivals.push({ rp, f });
-  arrivals.sort((a, b) => a.f.time - b.f.time);
-  const top = arrivals.slice(0, 5);
+  const routes = Array.isArray(data.routePath) ? data.routePath : [];
+  const byBus = new Map();
+  let seq = 0;
+  for (const rp of routes){
+    const list = Array.isArray(rp.externalForecast) ? rp.externalForecast : [];
+    for (const f of list){
+      const t = Number(f && f.time);
+      if (!isFinite(t) || t < 0) continue;
+      const key = (f.tmId != null && f.tmId !== '') ? 'tm:' + f.tmId : 'f:' + (rp.id || '?') + ':' + (seq++);
+      const prev = byBus.get(key);
+      if (!prev || t < prev.t) byBus.set(key, { rp, f, t });
+    }
+  }
+  const all = Array.from(byBus.values()).sort((a, b) => a.t - b.t || (b.f.byTelemetry === 1) - (a.f.byTelemetry === 1));
+  const top = all.slice(0, MAX_ARRIVALS);
   let html = '<div class="stop-title">' + escapeHtml(data.name || 'Остановка') + '</div>';
-  html += '<div class="stop-meta">Маршрутов: ' + routes.length + ' · ближайших: ' + top.length + ' · ' + new Date().toLocaleTimeString() + '</div>';
+  html += '<div class="stop-meta">Маршрутов: ' + routes.length + ' · на линии: ' + all.length +
+    ' · показано: ' + top.length + ' · ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + '</div>';
   if (!top.length){ html += '<div class="empty">Нет прогноза прибытия</div>'; $('board').innerHTML = html; return; }
   for (const a of top){
     const rp = a.rp, f = a.f;
-    const color = rp.color || '#94a3b8';
-    const min = Math.max(1, Math.round(f.time / 60));
+    const color = safeColor(rp.color);
+    const min = Math.max(1, Math.round(a.t / 60));
     const dest = rp.lastStopName ? ('→ ' + escapeHtml(rp.lastStopName)) : '';
     const electro = rp.electrobus ? ' · электробус' : '';
     const live = f.byTelemetry === 1 ? '<small>● GPS</small>' : '<small style="color:#64748b">расписание</small>';
@@ -359,20 +404,31 @@ function renderBoard(data){
   }
   $('board').innerHTML = html;
 }
+let boardSeq = 0;
 async function selectStop(id){
+  const seq = ++boardSeq;
   selectedStopId = id;
   updateFavBtn();
   const s = stopById.get(id);
   if (s) map.flyTo([s[2], s[3]], Math.max(map.getZoom(), 15), { duration: 0.6 });
   $('board').innerHTML = '<div class="empty">Загрузка расписания…</div>';
   openPanel();
-  try { renderBoard(await fetchStop(id)); }
-  catch(e){ $('board').innerHTML = '<div class="empty">Не удалось получить данные.<br>Ошибка: ' + escapeHtml(e.message) + '</div>'; }
+  try {
+    const d = await fetchStop(id);
+    if (seq !== boardSeq) return;
+    renderBoard(d);
+  } catch(e){
+    if (seq === boardSeq) $('board').innerHTML = '<div class="empty">Не удалось получить данные.<br>Ошибка: ' + escapeHtml(e.message) + '</div>';
+  }
+  if (seq !== boardSeq) return;
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(async () => {
-    if (!selectedStopId) return;
-    try { renderBoard(await fetchStop(selectedStopId)); } catch(e){}
-  }, 30000);
+    if (selectedStopId !== id || document.hidden) return;
+    try {
+      const d = await fetchStop(id);
+      if (selectedStopId === id) renderBoard(d);
+    } catch(e){}
+  }, 20000);
 }
 
 /* ---------- vehicles (animated) ---------- */
@@ -419,19 +475,20 @@ function mapLimit(items, limit, fn){
 function sampleStops(){
   const b = map.getBounds();
   const zoom = map.getZoom();
-  const N = zoom >= 16 ? 4 : (zoom >= 14 ? 5 : 6);
+  const N = zoom >= 16 ? 3 : (zoom >= 14 ? 4 : 5);
   const sw = b.getSouthWest(), ne = b.getNorthEast();
   const latStep = (ne.lat - sw.lat) / N, lngStep = (ne.lng - sw.lng) / N;
   const cos = Math.max(0.2, Math.cos(((sw.lat + ne.lat) / 2) * Math.PI / 180));
   const chosen = new Map();
   const lim = latStep * latStep;
+  const inb = allStops.filter(s => b.contains([s[2], s[3]]));
   for (let y = 0; y < N; y++){
     for (let x = 0; x < N; x++){
       const clat = sw.lat + (y + 0.5) * latStep;
       const clng = sw.lng + (x + 0.5) * lngStep;
       let best = null, bestD = Infinity;
-      for (let k = 0; k < allStops.length; k++){
-        const s = allStops[k];
+      for (let k = 0; k < inb.length; k++){
+        const s = inb[k];
         const dy = s[2] - clat, dx = (s[3] - clng) * cos;
         const d = dx * dx + dy * dy;
         if (d < bestD){ bestD = d; best = s; }
@@ -439,12 +496,13 @@ function sampleStops(){
       if (best && bestD <= lim) chosen.set(best[0], best);
     }
   }
-  if (chosen.size < 12){
-    const inb = allStops.filter(s => b.contains([s[2], s[3]]));
-    const step = Math.max(1, Math.floor(inb.length / 24));
+  if (chosen.size < 8){
+    const step = Math.max(1, Math.floor(inb.length / 20));
     for (let k = 0; k < inb.length; k += step) chosen.set(inb[k][0], inb[k]);
   }
-  return Array.from(chosen.values()).slice(0, 64);
+  const sel = selectedStopId ? stopById.get(selectedStopId) : null;
+  if (sel && b.contains([sel[2], sel[3]])) chosen.set(sel[0], sel);
+  return Array.from(chosen.values()).slice(0, 48);
 }
 function fmtDist(m){
   if (m == null || !isFinite(m)) return '—';
@@ -460,7 +518,8 @@ function buildVehiclePopup(av){
   const now = Date.now();
   const mode = av.mode || modeOf(c.type, c.electrobus);
   const mins = av.arrival ? Math.max(0, Math.round((av.arrival - now) / 60000)) : null;
-  const reportName = vehStopName(stopById.get(c.stopId) ? { name: (stopById.get(c.stopId) || [])[1] } : null);
+  const reportStop = stopById.get(c.stopId);
+  const reportName = reportStop ? reportStop[1] : '—';
   let h = '<div class="vp-head"><span class="vp-ico">' + modeIcon(mode) + '</span>' +
     '<b>' + escapeHtml(c.number || '?') + '</b>' +
     '<span class="vp-live ' + (c.live ? 'on' : 'off') + '">' + (c.live ? 'GPS' : 'расписание') + '</span></div>';
@@ -493,10 +552,14 @@ function buildVehiclePopup(av){
 }
 function fetchStopCached(id){
   const c = boardCache.get(id);
-  if (c && Date.now() - c.t < 8000) return c.p;
+  if (c && Date.now() - c.t < 5000) return c.p;
   const p = fetchStop(id);
   boardCache.set(id, { t: Date.now(), p });
   p.catch(() => boardCache.delete(id));
+  if (boardCache.size > 160){
+    const k = boardCache.keys().next().value;
+    if (k !== id) boardCache.delete(k);
+  }
   return p;
 }
 function upsertVehicle(c, info, now){
@@ -506,22 +569,30 @@ function upsertVehicle(c, info, now){
     if (idx >= 0){ const st = info.stops[idx]; targetDist = nearestCum(info.pts, info.cum, [st.lat, st.lon]); }
     else { const st = stopById.get(c.stopId); if (st) targetDist = nearestCum(info.pts, info.cum, [st[2], st[3]]); }
   }
+  if (!info || targetDist == null) return;
+  // Если по прогнозу автобус ещё не успел выехать на этот путь, не ставим его в начало маршрута.
+  if (SPEED * c.time > targetDist + 300){
+    const stale = activeVehicles.get(c.tmId);
+    if (stale){ vehiclesLayer.removeLayer(stale.marker); activeVehicles.delete(c.tmId); }
+    return;
+  }
   let av = activeVehicles.get(c.tmId);
   if (!av){
-    const st = stopById.get(c.stopId);
-    const start = info ? info.pts[0] : (st ? [st[2], st[3]] : null);
-    if (!start) return;
-    const m = L.marker(start, { icon: vehicleIcon(c.number, c.color, modeOf(c.type, c.electrobus), c.live), zIndexOffset: 1000 });
+    const m = L.marker(info.pts[0], { icon: vehicleIcon(c.number, c.color, modeOf(c.type, c.electrobus), c.live), zIndexOffset: 1000 });
     m.bindTooltip('', { direction: 'top', offset: [0, -10] });
     m.on('click', (e) => { if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent); });
-    const holder = { marker: m, curDist: null, data: c };
+    const holder = { marker: m, curDist: null, data: c, info: null, iconKey: '', tip: '' };
     m.bindPopup(() => buildVehiclePopup(holder), { className: 'veh-pop', maxWidth: 300, minWidth: 230, offset: [0, -12], closeButton: true });
     vehiclesLayer.addLayer(m);
     av = holder;
     activeVehicles.set(c.tmId, av);
-  } else {
+  }
+  const iconKey = [c.number, c.color, c.type, c.electrobus, c.live].join('|');
+  if (av.iconKey !== iconKey){
+    av.iconKey = iconKey;
     av.marker.setIcon(vehicleIcon(c.number, c.color, modeOf(c.type, c.electrobus), c.live));
   }
+  if (av.info !== info) av.curDist = null;
   av.info = info;
   av.targetDist = targetDist;
   av.arrival = now + c.time * 1000;
@@ -530,43 +601,60 @@ function upsertVehicle(c, info, now){
   av.data = c;
   av.mode = modeOf(c.type, c.electrobus);
   const mins = Math.max(0, Math.round(c.time / 60));
-  av.marker.setTooltipContent((c.number || '?') + ' · ' + mins + ' мин' + (c.live ? ' · GPS' : ' · расписание'));
-  updateStatus();
+  const tip = (c.number || '?') + ' · ' + mins + ' мин' + (c.live ? ' · GPS' : ' · расписание');
+  if (av.tip !== tip){ av.tip = tip; av.marker.setTooltipContent(tip); }
+}
+function vehicleInterval(){
+  if (document.hidden) return 20000;
+  const z = map.getZoom();
+  if (z >= 15) return 8000;
+  if (z >= 13) return 11000;
+  return 16000;
+}
+function scheduleVehicles(delay){
+  clearTimeout(vehiclesTimer);
+  vehiclesTimer = setTimeout(async () => {
+    if (!vehiclesOn || document.hidden){ vehiclesTimer = null; return; }
+    await refreshVehicles();
+    if (vehiclesOn) scheduleVehicles();
+  }, delay != null ? delay : vehicleInterval());
 }
 async function refreshVehicles(){
-  if (!vehiclesOn) return;
+  if (!vehiclesOn || document.hidden) return;
   if (vehiclesBusy){ vehiclesDirty = true; return; }
   if (map.getZoom() < 12){ clearVehicles(); return; }
   vehiclesBusy = true;
   try {
     const stops = sampleStops();
-    const boards = await mapLimit(stops, 10, s => fetchStopCached(s[0]).then(d => ({ s, d })).catch(() => null));
+    const boards = await mapLimit(stops, 8, s => fetchStopCached(s[0]).then(d => ({ s, d })).catch(() => null));
     const byTm = new Map();
     for (const r of boards){
       if (!r || !r.d) continue;
       for (const rp of (r.d.routePath || [])){
-        for (const f of (rp.externalForecast || [])){
-          if (!f.tmId || !f.time) continue;
+        const list = Array.isArray(rp.externalForecast) ? rp.externalForecast : [];
+        for (const f of list){
+          const t = Number(f && f.time);
+          if (f.tmId == null || !isFinite(t) || t < 0) continue;
           const cand = { tmId: f.tmId, stopId: r.s[0], routeId: rp.id, pathId: f.routePathId,
             number: rp.number, color: rp.color, type: rp.type, electrobus: rp.electrobus,
-            time: f.time, live: f.byTelemetry === 1 };
+            time: t, live: f.byTelemetry === 1 };
           const prev = byTm.get(f.tmId);
-          if (!prev || cand.time < prev.time || (cand.time === prev.time && cand.live && !prev.live)) byTm.set(f.tmId, cand);
+          if (!prev || t < prev.time || (t === prev.time && cand.live && !prev.live)) byTm.set(f.tmId, cand);
         }
       }
     }
     const now = Date.now();
-    const list = Array.from(byTm.values());
+    const list = Array.from(byTm.values()).sort((a, b) => a.time - b.time);
     const keep = new Set(list.map(v => v.tmId));
     for (const [k, v] of activeVehicles){ if (!keep.has(k)){ vehiclesLayer.removeLayer(v.marker); activeVehicles.delete(k); } }
-    await mapLimit(list, 6, async (c) => {
+    await mapLimit(list, 8, async (c) => {
       const info = await getPathInfo(c.routeId, c.pathId);
       upsertVehicle(c, info, now);
     });
   } finally {
     vehiclesBusy = false;
     updateStatus();
-    if (vehiclesDirty){ vehiclesDirty = false; setTimeout(refreshVehicles, 200); }
+    if (vehiclesDirty){ vehiclesDirty = false; setTimeout(refreshVehicles, 250); }
   }
 }
 let animStarted = false;
@@ -577,14 +665,16 @@ function animateVehicles(){
     const remain = Math.max(0, (v.arrival - now) / 1000);
     let target = v.targetDist - SPEED * remain;
     if (target < 0) target = 0;
-    if (v.curDist == null) v.curDist = target;
-    else v.curDist += (target - v.curDist) * 0.12;
+    v.curDist = target;
     const p = pointAt(v.info.pts, v.info.cum, v.curDist);
     if (p) v.marker.setLatLng(p);
   }
   requestAnimationFrame(animateVehicles);
 }
 if (!animStarted){ animStarted = true; requestAnimationFrame(animateVehicles); }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && vehiclesOn) scheduleVehicles(0);
+});
 
 /* ---------- geolocation & nearest ---------- */
 function locate(){
@@ -626,9 +716,10 @@ function renderNearest(lat, lon){
   });
 }
 $('nearCount').addEventListener('change', () => { if (lastPos) renderNearest(lastPos[0], lastPos[1]); });
-const saved = parseInt(localStorage.getItem('nearCount'), 10);
+let saved = 0;
+try { saved = parseInt(localStorage.getItem('nearCount'), 10); } catch(e){}
 if (saved >= 1 && saved <= 3) $('nearCount').value = String(saved);
-$('nearCount').addEventListener('change', () => localStorage.setItem('nearCount', $('nearCount').value));
+$('nearCount').addEventListener('change', () => { try { localStorage.setItem('nearCount', $('nearCount').value); } catch(e){} });
 
 /* ---------- search ---------- */
 let searchTimer = null;

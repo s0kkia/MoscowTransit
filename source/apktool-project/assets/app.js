@@ -184,7 +184,8 @@ function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;',
 function haversine(a, b){
   const R = 6371000, dLat = (b[0]-a[0]) * Math.PI/180, dLon = (b[1]-a[1]) * Math.PI/180;
   const la1 = a[0]*Math.PI/180, la2 = b[0]*Math.PI/180;
-  const h = Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;
+  const sLat = Math.sin(dLat/2), sLon = Math.sin(dLon/2);
+  const h = sLat*sLat + Math.cos(la1)*Math.cos(la2)*sLon*sLon;
   return 2*R*Math.asin(Math.min(1, Math.sqrt(h)));
 }
 function decodePolyline(str){
